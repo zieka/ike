@@ -26,13 +26,14 @@ def frontmatter(path: pathlib.Path) -> dict[str, str]:
     return dict(re.findall(r"^([A-Za-z0-9_-]+):\s*(.*)$", block, re.M))
 
 
-commands = sorted(ROOT.glob("commands/*.md"))
-skills = sorted(ROOT.glob("skills/*/SKILL.md"))
-styles = sorted(ROOT.glob("output-styles/*.md"))
+IKE = ROOT / "plugins/ike"
+commands = sorted(IKE.glob("commands/*.md"))
+skills = sorted(IKE.glob("skills/*/SKILL.md"))
+styles = sorted(IKE.glob("output-styles/*.md"))
 
 # 1. Manifests parse and carry what the marketplace schema requires.
 for rel, required in [
-    (".claude-plugin/plugin.json", ["name"]),
+    ("plugins/ike/.claude-plugin/plugin.json", ["name"]),
     (".claude-plugin/marketplace.json", ["name", "owner", "plugins"]),
 ]:
     path = ROOT / rel
@@ -59,7 +60,7 @@ skill_names = {frontmatter(s).get("name") or s.parent.name: s for s in skills}
 for cmd in commands:
     if cmd.stem in skill_names:
         err(
-            f"commands/{cmd.name}",
+            str(cmd.relative_to(ROOT)),
             f"name collides with skill {skill_names[cmd.stem].relative_to(ROOT)} — "
             f"both resolve to the same command; the skill would be shadowed",
         )
@@ -108,6 +109,10 @@ for i, entry in enumerate(mj.get("plugins", [])):
     except (OSError, json.JSONDecodeError) as exc:
         err(where, f"no readable plugin.json under {src}: {exc}")
         continue
+    # Marketplace sync skips the entire plugin if another manifest is nested inside.
+    for manifest in pdir.rglob(".claude-plugin/plugin.json"):
+        if manifest.parent.parent != pdir:
+            err(where, f"nested plugin manifest: {manifest.relative_to(pdir)}")
     plugin_dirs.append(pdir)
     if pj.get("name") != entry.get("name"):
         err(where, f"name {entry.get('name')!r} differs from plugin.json name {pj.get('name')!r}")
